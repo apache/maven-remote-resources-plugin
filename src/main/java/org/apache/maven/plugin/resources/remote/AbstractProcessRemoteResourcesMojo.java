@@ -666,6 +666,22 @@ public abstract class AbstractProcessRemoteResourcesMojo extends AbstractMojo {
      */
     protected abstract Set<Artifact> getDirectDependencies();
 
+    /**
+     * Returns the resolved artifacts of the given project that it declares as dependencies itself. Maven starts the
+     * dependency trail of a resolved artifact with the project and ends it with the artifact, so a trail of two
+     * elements marks a direct dependency.
+     */
+    static Set<Artifact> directDependenciesOf(MavenProject project) {
+        Set<Artifact> directDependencies = new LinkedHashSet<>();
+        for (Artifact artifact : project.getArtifacts()) {
+            List<String> dependencyTrail = artifact.getDependencyTrail();
+            if (dependencyTrail != null && dependencyTrail.size() == 2) {
+                directDependencies.add(artifact);
+            }
+        }
+        return directDependencies;
+    }
+
     protected Map<Organization, List<MavenProject>> getProjectsSortedByOrganization(List<MavenProject> projects) {
         Map<Organization, List<MavenProject>> organizations = new TreeMap<>(new OrganizationComparator());
         List<MavenProject> unknownOrganization = new ArrayList<>();

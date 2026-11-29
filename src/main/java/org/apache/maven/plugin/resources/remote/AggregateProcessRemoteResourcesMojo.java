@@ -77,7 +77,9 @@ public class AggregateProcessRemoteResourcesMojo extends AbstractProcessRemoteRe
     protected Set<Artifact> getDirectDependencies() {
         LinkedHashSet<Artifact> result = new LinkedHashSet<>();
         for (MavenProject mavenProject : mavenSession.getProjects()) {
-            result.addAll(mavenProject.getDependencyArtifacts());
+            // filter each project before merging: an artifact that is direct in one module can be transitive in
+            // another, and only one of those equal artifacts survives the merge
+            result.addAll(directDependenciesOf(mavenProject));
         }
         return result;
     }
