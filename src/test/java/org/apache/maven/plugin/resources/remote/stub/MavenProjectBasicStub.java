@@ -27,6 +27,8 @@ import java.util.Properties;
 
 import org.apache.maven.api.plugin.testing.MojoExtension;
 import org.apache.maven.artifact.Artifact;
+import org.apache.maven.artifact.DefaultArtifact;
+import org.apache.maven.artifact.handler.DefaultArtifactHandler;
 import org.apache.maven.project.MavenProject;
 
 /**
@@ -45,7 +47,7 @@ public class MavenProjectBasicStub extends MavenProject {
 
     protected File file;
 
-    protected ArtifactStub artifact;
+    protected Artifact artifact;
 
     public MavenProjectBasicStub(String id) throws Exception {
         // most values are hardcoded to have a controlled environment
@@ -53,7 +55,6 @@ public class MavenProjectBasicStub extends MavenProject {
 
         modelStub = (ModelStub) getModel();
         properties = new Properties();
-        artifact = new ArtifactStub();
         identifier = id;
 
         // set isolated root directory
@@ -63,7 +64,8 @@ public class MavenProjectBasicStub extends MavenProject {
             Files.createDirectories(Paths.get(testRootDir));
         }
 
-        artifact.populate(this);
+        artifact = new DefaultArtifact(
+                getGroupId(), getArtifactId(), getVersion(), null, getPackaging(), null, new DefaultArtifactHandler());
 
         // this is ugly but needed to ensure that the copy constructor
         // works correctly
@@ -134,10 +136,7 @@ public class MavenProjectBasicStub extends MavenProject {
     private void initializeParentFields() {
         // the pom should be located in the isolated dummy root
         super.setFile(new File(getBasedir(), "pom.xml"));
-        super.setDependencyArtifacts(new HashSet<>());
         super.setArtifacts(new HashSet<>());
-        super.setReportArtifacts(new HashSet<>());
-        super.setExtensionArtifacts(new HashSet<>());
         super.setRemoteArtifactRepositories(new LinkedList<>());
         super.setPluginArtifactRepositories(new LinkedList<>());
         super.setCollectedProjects(new LinkedList<>());

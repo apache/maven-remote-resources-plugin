@@ -52,7 +52,6 @@ import org.apache.maven.execution.DefaultMavenExecutionRequest;
 import org.apache.maven.execution.DefaultMavenExecutionResult;
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.plugin.MojoExecutionException;
-import org.apache.maven.plugin.resources.remote.stub.ArtifactStub;
 import org.apache.maven.plugin.resources.remote.stub.MavenProjectBuildStub;
 import org.apache.maven.plugin.resources.remote.stub.MavenProjectResourcesStub;
 import org.apache.maven.project.MavenProject;
@@ -600,16 +599,21 @@ class RemoteResourcesMojoTest {
 
         setVariableValueToObject(mojo, "supplementModels", new HashMap<>());
 
-        ArtifactStub snapshotArtifact = new ArtifactStub();
-        snapshotArtifact.setGroupId("org.example");
-        snapshotArtifact.setArtifactId("snapshot-dep");
-        snapshotArtifact.setVersion("1.0-SNAPSHOT");
+        // a resolved snapshot has a timestamped version that differs from its base version 1.0-SNAPSHOT
+        Artifact snapshotArtifact = new DefaultArtifact(
+                "org.example",
+                "snapshot-dep",
+                VersionRange.createFromVersion("1.0-20260926.120000-1"),
+                "compile",
+                "jar",
+                "",
+                new DefaultArtifactHandler());
 
         project.setArtifacts(Collections.singleton(snapshotArtifact));
 
         mojo.getProjects();
 
-        assertEquals("1.0-SNAPSHOT", snapshotArtifact.getVersion());
+        assertEquals("1.0-20260926.120000-1", snapshotArtifact.getVersion());
         assertSame(snapshotArtifact, project.getArtifacts().iterator().next());
     }
 
