@@ -747,6 +747,85 @@ class RemoteResourcesMojoTest {
     }
 
     @Test
+    void testExcludeTransitiveKeepsOnlyDirectDependencies(
+            @InjectMojo(goal = "process", pom = DEFAULT_PROCESS_POM_PATH) ProcessRemoteResourcesMojo mojo)
+            throws Exception {
+        MavenProjectResourcesStub project = createTestProject("default-exclude-transitive");
+        configureProcessMojo(mojo, project, Collections.emptyList());
+        setupDefaultProject(project);
+
+        Artifact directArtifact = compileJar("direct-dep");
+        Artifact transitiveArtifact = compileJar("transitive-dep");
+        // Maven starts each trail with the project and ends it with the artifact itself
+        String projectId = "com.example:consumer:jar:1.0";
+        directArtifact.setDependencyTrail(Arrays.asList(projectId, directArtifact.getId()));
+        transitiveArtifact.setDependencyTrail(
+                Arrays.asList(projectId, directArtifact.getId(), transitiveArtifact.getId()));
+        project.setArtifacts(new LinkedHashSet<>(Arrays.asList(directArtifact, transitiveArtifact)));
+
+        setVariableValueToObject(mojo, "excludeTransitive", true);
+        setVariableValueToObject(mojo, "supplementModels", new HashMap<>());
+        List<Artifact> builtArtifacts = new ArrayList<>();
+        setVariableValueToObject(mojo, "projectBuilder", recordingProjectBuilder(builtArtifacts));
+
+        mojo.getProjects();
+
+        assertEquals(Collections.singletonList(directArtifact), builtArtifacts);
+    }
+
+    @Test
+    void testAggregateExcludeTransitiveKeepsDependenciesDirectInAnyModule(
+            @InjectMojo(goal = "aggregate", pom = DEFAULT_PROCESS_POM_PATH) AggregateProcessRemoteResourcesMojo mojo)
+            throws Exception {
+        MavenProjectResourcesStub project = createTestProject("default-aggregate-exclude-transitive");
+        configureProcessMojo(mojo, project, Collections.emptyList());
+        setupDefaultProject(project);
+
+        // module-b gets shared-dep through direct-dep, module-a declares shared-dep itself
+        Artifact directArtifact = compileJar("direct-dep");
+        Artifact transitiveArtifact = compileJar("transitive-dep");
+        Artifact sharedArtifactOfB = compileJar("shared-dep");
+        Artifact sharedArtifactOfA = compileJar("shared-dep");
+        String moduleBId = "com.example:module-b:jar:1.0";
+        directArtifact.setDependencyTrail(Arrays.asList(moduleBId, directArtifact.getId()));
+        transitiveArtifact.setDependencyTrail(
+                Arrays.asList(moduleBId, directArtifact.getId(), transitiveArtifact.getId()));
+        sharedArtifactOfB.setDependencyTrail(
+                Arrays.asList(moduleBId, directArtifact.getId(), sharedArtifactOfB.getId()));
+        sharedArtifactOfA.setDependencyTrail(Arrays.asList("com.example:module-a:jar:1.0", sharedArtifactOfA.getId()));
+
+        MavenProject moduleB = new MavenProject(new org.apache.maven.model.Model());
+        moduleB.setGroupId("com.example");
+        moduleB.setArtifactId("module-b");
+        moduleB.setVersion("1.0");
+        moduleB.setArtifacts(new LinkedHashSet<>(Arrays.asList(directArtifact, transitiveArtifact, sharedArtifactOfB)));
+
+        MavenProject moduleA = new MavenProject(new org.apache.maven.model.Model());
+        moduleA.setGroupId("com.example");
+        moduleA.setArtifactId("module-a");
+        moduleA.setVersion("1.0");
+        moduleA.setArtifacts(Collections.singleton(sharedArtifactOfA));
+
+        // module-b comes first, so its transitive copy of shared-dep is the one left after merging the modules
+        MavenSession reactorSession = new MavenSession(
+                null,
+                session.getRepositorySession(),
+                new DefaultMavenExecutionRequest(),
+                new DefaultMavenExecutionResult());
+        reactorSession.setProjects(Arrays.asList(project, moduleB, moduleA));
+        setVariableValueToObject(mojo, "mavenSession", reactorSession);
+
+        setVariableValueToObject(mojo, "excludeTransitive", true);
+        setVariableValueToObject(mojo, "supplementModels", new HashMap<>());
+        List<Artifact> builtArtifacts = new ArrayList<>();
+        setVariableValueToObject(mojo, "projectBuilder", recordingProjectBuilder(builtArtifacts));
+
+        mojo.getProjects();
+
+        assertEquals(Arrays.asList(directArtifact, sharedArtifactOfB), builtArtifacts);
+    }
+
+    @Test
     void testFilteredAppendedResource(
             @InjectMojo(goal = "process", pom = DEFAULT_PROCESS_POM_PATH) ProcessRemoteResourcesMojo mojo,
             @InjectMojo(goal = "bundle", pom = DEFAULT_BUNDLE_POM_PATH) BundleRemoteResourcesMojo bundleMojo)
@@ -903,13 +982,51 @@ class RemoteResourcesMojoTest {
         setVariableValueToObject(mojo, "sourceEncoding", sourceEncoding);
     }
 
-    private void configureProcessMojo(ProcessRemoteResourcesMojo mojo, MavenProject project, List<String> bundles)
-            throws Exception {
+    private void configureProcessMojo(
+            AbstractProcessRemoteResourcesMojo mojo, MavenProject project, List<String> bundles) throws Exception {
         setVariableValueToObject(
                 mojo, "outputDirectory", new File(project.getBuild().getOutputDirectory()));
         setVariableValueToObject(mojo, "resourceBundles", bundles);
         setVariableValueToObject(mojo, "mavenSession", session);
         setVariableValueToObject(mojo, "project", project);
+    }
+
+    private static Artifact compileJar(String artifactId) {
+        return new DefaultArtifact(
+                "com.example",
+                artifactId,
+                VersionRange.createFromVersion("1.0"),
+                "compile",
+                "jar",
+                "",
+                new DefaultArtifactHandler());
+    }
+
+    /**
+     * A {@link ProjectBuilder} that records each artifact it is asked to build and returns a project for it.
+     */
+    private static ProjectBuilder recordingProjectBuilder(List<Artifact> builtArtifacts) {
+        return (ProjectBuilder) Proxy.newProxyInstance(
+                ProjectBuilder.class.getClassLoader(), new Class<?>[] {ProjectBuilder.class}, (proxy, method, args) -> {
+                    if ("build".equals(method.getName())
+                            && args != null
+                            && args.length == 2
+                            && args[0] instanceof Artifact) {
+                        Artifact artifact = (Artifact) args[0];
+                        builtArtifacts.add(artifact);
+                        MavenProject builtProject = new MavenProject(new org.apache.maven.model.Model());
+                        builtProject.setGroupId(artifact.getGroupId());
+                        builtProject.setArtifactId(artifact.getArtifactId());
+                        builtProject.setVersion(artifact.getVersion());
+                        builtProject.setArtifact(artifact);
+                        return Proxy.newProxyInstance(
+                                ProjectBuildingResult.class.getClassLoader(),
+                                new Class<?>[] {ProjectBuildingResult.class},
+                                (resultProxy, resultMethod, resultArgs) ->
+                                        "getProject".equals(resultMethod.getName()) ? builtProject : null);
+                    }
+                    return null;
+                });
     }
 
     private String pathOf(Artifact artifact) {

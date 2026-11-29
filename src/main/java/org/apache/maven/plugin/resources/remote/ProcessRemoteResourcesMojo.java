@@ -68,6 +68,6 @@ public class ProcessRemoteResourcesMojo extends AbstractProcessRemoteResourcesMo
 
     @Override
     protected Set<Artifact> getDirectDependencies() {
-        return project.getDependencyArtifacts();
+        return directDependenciesOf(project);
     }
 }
