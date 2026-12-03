@@ -401,6 +401,8 @@ under the License.
                       on the CLI directly (and it would be preferred)
                     -->
                     <localRepositoryPath>${project.build.directory}/local-repo</localRepositoryPath>
+                    <!-- the dependency version the generate-from-bundle fixture expects: already in the cached repository -->
+                    <mavenPluginToolsVersion>${version.maven-plugin-tools}</mavenPluginToolsVersion>
                     <!--
                       maven-executor needs the Maven installation directory explicitly; the forked
                       test JVM does not inherit the outer Maven process' maven.home system property.
