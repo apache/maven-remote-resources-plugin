@@ -42,6 +42,7 @@ public class ITGenerateFromBundle extends AbstractIT {
         String content = new String(Files.readAllBytes(output.toPath()), StandardCharsets.UTF_8);
 
         assertTrue(content.contains("Built-In:"));
-        assertTrue(content.contains("Dependency Id: org.apache.commons:commons-csv:1.10.0"));
+        assertTrue(content.contains("Dependency Id: org.apache.maven.plugin-tools:maven-plugin-annotations:"
+                + System.getProperty("mavenPluginToolsVersion")));
     }
 }
