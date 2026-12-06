@@ -343,7 +343,6 @@ under the License.
             <configuration>
               <failOnWarning>true</failOnWarning>
               <ignoredDependencies>
-                <ignoredDependency>org.slf4j:slf4j-simple:*</ignoredDependency>
                 <!-- JUnit Platform test engine, discovered via ServiceLoader, never referenced from bytecode -->
                 <ignoredDependency>org.junit.jupiter:junit-jupiter-engine:*</ignoredDependency>
               </ignoredDependencies>
