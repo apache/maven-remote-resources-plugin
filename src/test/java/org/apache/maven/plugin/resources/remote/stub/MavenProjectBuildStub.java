@@ -19,8 +19,8 @@
 package org.apache.maven.plugin.resources.remote.stub;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -271,7 +271,7 @@ public class MavenProjectBuildStub extends MavenProjectBasicStub {
         String data = dataMap.get(file.getName());
 
         if ((data != null) && file.exists()) {
-            try (FileOutputStream outputStream = new FileOutputStream(file)) {
+            try (OutputStream outputStream = Files.newOutputStream(file.toPath())) {
                 outputStream.write(data.getBytes());
             }
         }
