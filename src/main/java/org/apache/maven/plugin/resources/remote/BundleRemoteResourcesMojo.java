@@ -19,8 +19,8 @@
 package org.apache.maven.plugin.resources.remote;
 
 import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
@@ -150,10 +150,10 @@ public class BundleRemoteResourcesMojo extends AbstractMojo {
             throw new MojoExecutionException("Error creating remote resources manifest.", e);
         }
 
-        try (Writer writer = new FileWriter(f)) {
+        try (Writer writer = new OutputStreamWriter(Files.newOutputStream(f.toPath()), Charset.defaultCharset())) {
             w.write(writer, remoteResourcesBundle);
         } catch (IOException e) {
-            throw new MojoExecutionException("Error creating remote resources manifest.", e);
+            throw new MojoExecutionException("Error creating remote resources manifest " + f + ": " + e, e);
         }
     }
 }
