@@ -748,6 +748,10 @@ class RemoteResourcesMojoTest {
         assertSame(externalArtifact, builtArtifacts.get(0));
         assertTrue(projects.contains(reactorProject));
         assertTrue(projects.contains(externalProject));
+
+        // the next module has the same dependencies
+        assertEquals(projects, mojo.getProjects());
+        assertEquals(1, builtArtifacts.size());
     }
 
     @Test

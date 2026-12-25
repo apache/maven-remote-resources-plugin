@@ -28,6 +28,8 @@ import java.io.OutputStreamWriter;
 import java.io.Reader;
 import java.io.StringReader;
 import java.io.Writer;
+import java.lang.ref.Reference;
+import java.lang.ref.SoftReference;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLConnection;
@@ -43,6 +45,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.AbstractMap;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Enumeration;
@@ -53,6 +56,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.maven.RepositoryUtils;
 import org.apache.maven.archiver.MavenArchiver;
@@ -101,6 +105,7 @@ import org.codehaus.plexus.util.io.CachingOutputStream;
 import org.codehaus.plexus.util.xml.Xpp3Dom;
 import org.codehaus.plexus.util.xml.pull.XmlPullParserException;
 import org.eclipse.aether.RepositorySystem;
+import org.eclipse.aether.SessionData;
 import org.eclipse.aether.artifact.ArtifactType;
 import org.eclipse.aether.artifact.DefaultArtifact;
 import org.eclipse.aether.resolution.ArtifactRequest;
@@ -590,18 +595,8 @@ public abstract class AbstractProcessRemoteResourcesMojo extends AbstractMojo {
             MavenProject reactorProject = findReactorProject(artifact, mavenSession);
             if (reactorProject == null) {
 
-                getLog().debug("Building project for " + artifact);
                 try {
-                    ProjectBuildingRequest projectBuildingRequest = new DefaultProjectBuildingRequest()
-                            .setValidationLevel(ModelBuildingRequest.VALIDATION_LEVEL_MINIMAL)
-                            .setProcessPlugins(false)
-                            .setRepositorySession(mavenSession.getRepositorySession())
-                            .setSystemProperties(mavenSession.getSystemProperties())
-                            .setUserProperties(mavenSession.getUserProperties())
-                            .setLocalRepository(mavenSession.getLocalRepository())
-                            .setRemoteRepositories(project.getRemoteArtifactRepositories());
-                    ProjectBuildingResult buildingResult = projectBuilder.build(artifact, projectBuildingRequest);
-                    reactorProject = buildingResult.getProject();
+                    reactorProject = getExternalProject(artifact);
                 } catch (ProjectBuildingException e) {
                     getLog().warn("Invalid project model for artifact [" + artifact.getGroupId() + ":"
                             + artifact.getArtifactId() + ":" + artifact.getVersion() + "]. "
@@ -628,6 +623,39 @@ public abstract class AbstractProcessRemoteResourcesMojo extends AbstractMojo {
         }
         projects.sort(new ProjectComparator());
         return projects;
+    }
+
+    /**
+     * Returns the project of an artifact from outside the reactor. The modules of a build mostly share their
+     * dependencies, so a project is kept for the next module, but only as long as the memory is not needed.
+     */
+    @SuppressWarnings("unchecked")
+    private MavenProject getExternalProject(Artifact artifact) throws ProjectBuildingException {
+        SessionData sessionData = mavenSession.getRepositorySession().getData();
+        String dataKey = AbstractProcessRemoteResourcesMojo.class.getName() + ".externalProjects";
+        sessionData.set(dataKey, null, new ConcurrentHashMap<>());
+        Map<Object, Reference<MavenProject>> externalProjects =
+                (Map<Object, Reference<MavenProject>>) sessionData.get(dataKey);
+
+        // the repositories decide where the POM and its parents come from
+        Object key = Arrays.asList(artifact.getId(), project.getRemoteProjectRepositories());
+        Reference<MavenProject> reference = externalProjects.get(key);
+        MavenProject externalProject = reference == null ? null : reference.get();
+        if (externalProject == null) {
+            getLog().debug("Building project for " + artifact);
+            ProjectBuildingRequest projectBuildingRequest = new DefaultProjectBuildingRequest()
+                    .setValidationLevel(ModelBuildingRequest.VALIDATION_LEVEL_MINIMAL)
+                    .setProcessPlugins(false)
+                    .setRepositorySession(mavenSession.getRepositorySession())
+                    .setSystemProperties(mavenSession.getSystemProperties())
+                    .setUserProperties(mavenSession.getUserProperties())
+                    .setLocalRepository(mavenSession.getLocalRepository())
+                    .setRemoteRepositories(project.getRemoteArtifactRepositories());
+            ProjectBuildingResult buildingResult = projectBuilder.build(artifact, projectBuildingRequest);
+            externalProject = buildingResult.getProject();
+            externalProjects.put(key, new SoftReference<>(externalProject));
+        }
+        return externalProject;
     }
 
     private static MavenProject findReactorProject(Artifact artifact, MavenSession session) {
