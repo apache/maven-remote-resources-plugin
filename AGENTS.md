@@ -17,15 +17,10 @@
 
 # Agent Guide for maven-remote-resources-plugin
 
-This file is read by automated agents (security scanners, code
-analyzers, AI assistants) operating on this repository.
-
 ## Security
 
-Security model: [SECURITY.md](./SECURITY.md)
-
-Agents that scan this repository should consult `SECURITY.md` and the
-threat model it links before reporting issues.
+Read [SECURITY.md](./SECURITY.md) and the linked threat model before reporting findings.
+Report suspected vulnerabilities privately.
 
 ## Compatibility
 
@@ -53,3 +48,8 @@ Render templates with the mojo's own `VelocityEngine`, never the static
 plugin's class loader, which is closed after each execution. In unit tests,
 give every bundle a version no other test uses: the JVM caches opened jars,
 so two tests writing the same `test:test:<version>` jar read stale content.
+
+## Regression checks
+
+Process a sample resource bundle in a consuming project. Inspect the resulting files and
+substituted values.
