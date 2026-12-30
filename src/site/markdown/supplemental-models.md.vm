@@ -63,6 +63,13 @@ From: Apache Software Foundation (http://www.apache.org/)
  - Commons BAR (http://commons.apache.org/bar/) org.apache.commons.bar:bar:1
 ```
 
+A supplemental project can include a `version` containing an exact Maven
+version or a version range such as `[1.0,2.0)`. Omitting it applies the
+supplement to all versions of that artifact. Exact versions take precedence
+over ranges, and a contained range takes precedence over a broader range.
+When matching ranges overlap without containing one another, the first
+configured match is used.
+
 However, as you try generating these licensing resources for your project, you quickly learn that your dependencies provide POMs that don't always include all the information needed by this format. The first dependency is missing all of the information provided by the `organization` element of the POM, and the second is missing a project- specific URL (the `url` element of the POM).
 
 To fix these omissions for the purposes of resource generation, we can simply provide a supplemental-model file that contains the missing information. The file, located at `src/main/appended-resources/supplemental-models.xml`, would look something like this:
