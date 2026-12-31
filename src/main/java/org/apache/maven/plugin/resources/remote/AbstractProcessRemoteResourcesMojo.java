@@ -399,7 +399,7 @@ public abstract class AbstractProcessRemoteResourcesMojo extends AbstractMojo {
     /**
      * Map of artifacts to supplemental project object models.
      */
-    private Map<String, Model> supplementModels;
+    private Map<String, List<Model>> supplementModels;
 
     /**
      * Merges supplemental data model with artifact metadata. Useful when processing artifacts with
@@ -609,8 +609,10 @@ public abstract class AbstractProcessRemoteResourcesMojo extends AbstractMojo {
                     reactorProject.getModel().getGroupId(),
                     reactorProject.getModel().getArtifactId());
 
-            if (supplementModels.containsKey(supplementKey)) {
-                Model mergedModel = mergeModels(reactorProject.getModel(), supplementModels.get(supplementKey));
+            Model supplement = SupplementSelector.select(
+                    supplementModels.getOrDefault(supplementKey, Collections.emptyList()), artifact.getVersion());
+            if (supplement != null) {
+                Model mergedModel = mergeModels(reactorProject.getModel(), supplement.clone());
                 MavenProject mergedProject = new MavenProject(mergedModel);
                 projects.add(mergedProject);
                 mergedProject.setArtifact(artifact);
@@ -1322,7 +1324,7 @@ public abstract class AbstractProcessRemoteResourcesMojo extends AbstractMojo {
         return groupId.trim() + ":" + artifactId.trim();
     }
 
-    private Map<String, Model> loadSupplements(String[] models) throws MojoExecutionException {
+    private Map<String, List<Model>> loadSupplements(String[] models) throws MojoExecutionException {
         if (models == null) {
             getLog().debug("Supplemental data models won't be loaded. No models specified.");
             return Collections.emptyMap();
@@ -1356,12 +1358,16 @@ public abstract class AbstractProcessRemoteResourcesMojo extends AbstractMojo {
 
         getLog().debug("Loading supplements complete.");
 
-        Map<String, Model> supplementMap = new HashMap<>();
+        Map<String, List<Model>> supplementMap = new HashMap<>();
         for (Supplement sd : supplements) {
             Xpp3Dom dom = (Xpp3Dom) sd.getProject();
 
             Model m = getSupplement(dom);
-            supplementMap.put(generateSupplementMapKey(m.getGroupId(), m.getArtifactId()), m);
+            SupplementSelector.validate(m);
+            supplementMap
+                    .computeIfAbsent(
+                            generateSupplementMapKey(m.getGroupId(), m.getArtifactId()), key -> new ArrayList<>())
+                    .add(m);
         }
 
         return supplementMap;
